@@ -1,0 +1,18 @@
+{
+  "name": "Atricent — Your AI Stylist",
+  "short_name": "Atricent",
+  "description": "AI personal stylist, digital wardrobe, virtual try-on, social fashion network & multi-brand shop.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#63C4CA",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='46' fill='%2363C4CA'/%3E%3Cpath d='M50 140L78 88l21 32-13 20H50zm40-88h27l33 88h-34L90 52z' fill='%23FFFFFF'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
