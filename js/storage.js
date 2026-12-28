@@ -103,9 +103,14 @@
       ],
       weather: { city: 'Hyderabad', tempC: 27, label: 'Warm & Clear', mode: 'warm', updatedAt: '' },
       aiSettings: {
+        provider: 'auto', // auto | gemini | openai | openrouter
         useNeuralVision: true,
-        geminiApiKey: '' // Stored strictly in local browser storage; never committed or transmitted except directly to Google Gemini
-      }
+        useClipZeroShot: false, // Lazy opt-in (~85MB cached once in browser)
+        geminiApiKey: '',
+        openaiApiKey: '',
+        openrouterApiKey: ''
+      },
+      aiBrain: global.ATRICENT_BRAIN ? global.ATRICENT_BRAIN.defaultBrain() : null
     };
   }
 
@@ -121,6 +126,8 @@
         isDemo: typeof i.isDemo === 'boolean' ? i.isDemo : demoIds.has(i.id),
         pattern: i.pattern || 'Solid',
         undertone: i.undertone || 'Neutral',
+        fit: i.fit || 'Relaxed',
+        fabric: i.fabric || (i.category === 'Shoes' ? 'Leather' : 'Cotton'),
         subCategory: i.subCategory || i.category
       }));
       return {
@@ -129,6 +136,7 @@
         profile: { ...def.profile, ...(parsed.profile || {}), styleQuiz: { ...def.profile.styleQuiz, ...((parsed.profile && parsed.profile.styleQuiz) || {}) } },
         weather: { ...def.weather, ...(parsed.weather || {}) },
         aiSettings: { ...def.aiSettings, ...(parsed.aiSettings || {}) },
+        aiBrain: parsed.aiBrain || def.aiBrain,
         wardrobe: migratedWardrobe,
         calendar: parsed.calendar || {},
         packingTrips: Array.isArray(parsed.packingTrips) ? parsed.packingTrips : [],

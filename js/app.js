@@ -415,6 +415,8 @@
         </div>
       </section>
 
+      ${window.ATRICENT_V2 ? window.ATRICENT_V2.renderDailyHeroCard(v2Ctx()) : ''}
+
       ${!quizDone ? `
         <div class="quiz-banner">
           <div class="quiz-banner-copy">
@@ -687,10 +689,12 @@
         wardrobe: pool,
         occasion: ui.outfitsOccasion,
         weather: ui.aiWeather,
+        isRain: Boolean(state.weather?.isRain),
         locked: ui.aiLocked,
         quiz: state.profile.styleQuiz,
         prompt: ui.aiPrompt,
-        colorSeason: state.colorSeason
+        colorSeason: state.colorSeason,
+        brain: window.ATRICENT_BRAIN ? window.ATRICENT_BRAIN.ensureBrain(state) : null
       });
     }
   }
@@ -710,6 +714,7 @@
 
       <div class="seg-tabs" role="tablist" style="margin-bottom:16px;width:100%;overflow-x:auto">
         <button type="button" class="seg-tab ${ui.outfitsMode === 'ai' ? 'is-active' : ''}" data-outfits-mode="ai" id="tab-ai-stylist">AI-Stylist</button>
+        <button type="button" class="seg-tab ${ui.outfitsMode === 'brain' ? 'is-active' : ''}" data-outfits-mode="brain" id="tab-ai-brain">AI Brain</button>
         <button type="button" class="seg-tab ${ui.outfitsMode === 'planner' ? 'is-active' : ''}" data-outfits-mode="planner" id="tab-5-planner">5 Styles &amp; Chat</button>
         <button type="button" class="seg-tab ${ui.outfitsMode === 'calendar' ? 'is-active' : ''}" data-outfits-mode="calendar" id="tab-calendar">Calendar</button>
         <button type="button" class="seg-tab ${ui.outfitsMode === 'pack' ? 'is-active' : ''}" data-outfits-mode="pack" id="tab-pack">Pack Bag</button>
@@ -719,6 +724,7 @@
       </div>
 
       ${ui.outfitsMode === 'ai' ? renderAIStylistTab() : ''}
+      ${ui.outfitsMode === 'brain' && window.ATRICENT_V2 ? window.ATRICENT_V2.renderAIBrainTab(v2Ctx()) : ''}
       ${ui.outfitsMode === 'planner' && window.ATRICENT_V2 ? window.ATRICENT_V2.renderPlannerView(v2Ctx()) : ''}
       ${ui.outfitsMode === 'calendar' && window.ATRICENT_V2 ? window.ATRICENT_V2.renderCalendarView(v2Ctx()) : ''}
       ${ui.outfitsMode === 'pack' && window.ATRICENT_V2 ? window.ATRICENT_V2.renderPackView(v2Ctx()) : ''}
@@ -753,37 +759,38 @@
         <div class="studio-card">
           <div class="score-row">
             <div>
-              <strong style="font-size:16px">${esc(res.title)}</strong>
+              <strong style="font-size:17px"><span class="serif">Edit:</span> ${esc(res.title)}</strong>
               <div style="font-size:12px;color:var(--ink-2)">Est. Look Value: <strong class="tabular">${fmtPrice(res.totalValue)}</strong></div>
             </div>
-            <span class="score-badge">${ICONS('sparkle')} ${res.score}% Harmony · ${esc(res.harmonyType)}</span>
+            <span class="score-badge">${ICONS('sparkle')} ${res.score}% · ${esc(res.harmonyType)}</span>
           </div>
 
-          <div class="outfit-collage-stage">
-            ${res.items.map(it => `
-              <div class="collage-slot" title="${esc(it.name)}">
-                <img src="${esc(imgSrc(it.cutout || it.image))}" alt="${esc(it.name)}" />
-                <span class="collage-slot-label">${esc(it.name)}</span>
-              </div>
-            `).join('')}
-          </div>
+          ${window.ATRICENT_V2 ? window.ATRICENT_V2.renderMagCollage(res.items, res.layoutIdx || 0, imgSrc, esc) : ''}
 
           <div class="header-actions" style="margin-top:14px">
-            <button type="button" class="btn btn-dark btn-sm" id="ai-shuffle-btn">Shuffle Look</button>
-            <button type="button" class="btn btn-primary btn-sm" id="ai-save-outfit-btn">Save Outfit</button>
-            <button type="button" class="btn btn-soft btn-sm" id="ai-to-canvas-btn">Edit on Canvas</button>
+            <button type="button" class="fb-btn is-up" id="ai-like-btn" title="Teach AI I love this look">👍 Love</button>
+            <button type="button" class="fb-btn is-down" id="ai-skip-btn" title="Skip & teach AI">👎 Skip</button>
+            <button type="button" class="btn btn-dark btn-sm" id="ai-shuffle-btn">Shuffle</button>
+            <button type="button" class="btn btn-primary btn-sm" id="ai-save-outfit-btn">Save</button>
+            <button type="button" class="btn btn-soft btn-sm" id="ai-to-canvas-btn">Canvas</button>
             <button type="button" class="btn btn-outline btn-sm" id="ai-to-tryon-btn">Try On</button>
             <button type="button" class="btn btn-outline btn-sm" id="ai-log-worn-btn">Worn Today</button>
           </div>
         </div>
 
         <div class="studio-card">
-          <h3 style="margin:0 0 6px;font-size:15px">Why This Works</h3>
+          <h3 style="margin:0 0 6px;font-size:15px">7-Pillar Stylist Critique</h3>
+          <div class="formula-row">${(res.formulas || []).map(f => `<span class="tag-pill tag-teal">${esc(f)}</span>`).join('')}</div>
+          ${res.sub ? `
+            <div class="sub-bars">
+              ${Object.entries(res.sub).map(([k, v]) => `<div class="sub-bar"><strong>${v}</strong><span>${esc(k)}</span></div>`).join('')}
+            </div>
+          ` : ''}
           <div class="reason-box"><strong>AI Stylist Note:</strong> ${esc(res.explanation)}</div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
             <strong style="font-size:13.5px">Included Pieces</strong>
-            <span style="font-size:11.5px;color:var(--ink-3)">Lock any item to keep it while shuffling</span>
+            <span style="font-size:11.5px;color:var(--ink-3)">Lock any item while shuffling</span>
           </div>
 
           <div class="slot-list">
@@ -1445,6 +1452,7 @@
             <div class="field"><label>Notes</label><textarea id="wd-notes">${esc(item.notes || '')}</textarea></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn btn-dark btn-xs" id="wd-log-wear">+ Log Worn Today</button>
+              <button type="button" class="btn btn-primary btn-xs" id="wd-power-pairs">Power Pairings</button>
               <button type="button" class="btn btn-soft btn-xs" id="wd-style-this">Style With AI</button>
               <button type="button" class="btn btn-outline btn-xs" id="wd-tryon-this">Virtual Try-On</button>
             </div>
@@ -1458,14 +1466,20 @@
       onMount(root, close) {
         root.querySelector('#wd-log-wear').addEventListener('click', () => {
           item.wears = (item.wears || 0) + 1;
+          if (window.ATRICENT_BRAIN) window.ATRICENT_BRAIN.recordOutfitFeedback(state, [item], 'wear', 'Wardrobe');
           root.querySelector('#wd-wears-val').textContent = item.wears;
           root.querySelector('#wd-cpw-val').textContent = fmtPrice(item.price / item.wears);
           persist();
-          toast('Logged worn today!');
+          toast('Logged worn today & trained AI Brain!');
+        });
+        const ppBtn = root.querySelector('#wd-power-pairs');
+        if (ppBtn && window.ATRICENT_V2) ppBtn.addEventListener('click', () => {
+          close();
+          window.ATRICENT_V2.openPowerPairingsModal(item, v2Ctx());
         });
         root.querySelector('#wd-style-this').addEventListener('click', () => {
           ui.aiLocked = { [item.category]: item.id };
-          ui.aiResult = AI.generateOutfit({ wardrobe: state.wardrobe, occasion: ui.outfitsOccasion, weather: ui.aiWeather, locked: ui.aiLocked, quiz: state.profile.styleQuiz });
+          ui.aiResult = AI.generateOutfit({ wardrobe: state.wardrobe, occasion: ui.outfitsOccasion, weather: ui.aiWeather, locked: ui.aiLocked, quiz: state.profile.styleQuiz, brain: window.ATRICENT_BRAIN?.ensureBrain(state) });
           ui.outfitsMode = 'ai';
           close();
           navigate('outfits');
@@ -1487,10 +1501,11 @@
           item.brand = root.querySelector('#wd-brand').value.trim() || item.brand;
           item.price = Number(root.querySelector('#wd-price').value) || 0;
           item.notes = root.querySelector('#wd-notes').value.trim();
+          if (window.ATRICENT_BRAIN) window.ATRICENT_BRAIN.recordTagCorrection(state, item, 1);
           persist();
           close();
           render();
-          toast('Item updated');
+          toast('Item updated & learned by AI Brain');
         });
       }
     });
@@ -2045,15 +2060,36 @@
         <p style="margin-top:0;font-size:12.5px;color:var(--ink-2)">Everything stays 100% private in your phone's browser storage (localStorage + IndexedDB).</p>
 
         <div class="insight-box" style="margin-bottom:12px">
-          <h4>AI Clothing Identifier</h4>
+          <h4>AI Clothing Identifier &amp; Stylist Engine</h4>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;margin-bottom:6px;cursor:pointer">
+            <input type="checkbox" id="st-clip" ${state.aiSettings?.useClipZeroShot ? 'checked' : ''} />
+            Enable Zero-Shot CLIP Fashion AI (~85MB once · Western + Indian wear)
+          </label>
           <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;margin-bottom:8px;cursor:pointer">
             <input type="checkbox" id="st-neural" ${state.aiSettings?.useNeuralVision !== false ? 'checked' : ''} />
-            Enable on-device Neural AI (TensorFlow.js MobileNet v2 · Free)
+            Enable fast MobileNet v2 Neural AI (Free fallback)
           </label>
-          <div class="field" style="margin:0">
-            <label>Optional: Your Personal Gemini API Key (for ultra-accurate ethnic/fabric ID &amp; Chat)</label>
+          <div class="field" style="margin:0 0 8px">
+            <label>Optional Cloud Vision Provider (your own key, local-only)</label>
+            <select id="st-provider">
+              <option value="auto" ${(state.aiSettings?.provider || 'auto') === 'auto' ? 'selected' : ''}>Auto (use any saved key, else on-device AI)</option>
+              <option value="gemini" ${state.aiSettings?.provider === 'gemini' ? 'selected' : ''}>Google Gemini 2.5 Flash</option>
+              <option value="openai" ${state.aiSettings?.provider === 'openai' ? 'selected' : ''}>OpenAI GPT-4o mini</option>
+              <option value="openrouter" ${state.aiSettings?.provider === 'openrouter' ? 'selected' : ''}>OpenRouter (Free/Vision Models)</option>
+            </select>
+          </div>
+          <div class="field" style="margin:0 0 6px">
+            <label>Gemini API Key (optional)</label>
             <input type="password" id="st-gemini" value="${esc(state.aiSettings?.geminiApiKey || '')}" placeholder="Leave blank to stay 100% free on-device" autocomplete="off" />
-            <div style="font-size:11px;color:var(--ink-3)">Stored only in this browser — never sent anywhere except Google Gemini directly.</div>
+          </div>
+          <div class="field" style="margin:0 0 6px">
+            <label>OpenAI API Key (optional)</label>
+            <input type="password" id="st-openai" value="${esc(state.aiSettings?.openaiApiKey || '')}" placeholder="Optional sk-..." autocomplete="off" />
+          </div>
+          <div class="field" style="margin:0">
+            <label>OpenRouter API Key (optional)</label>
+            <input type="password" id="st-openrouter" value="${esc(state.aiSettings?.openrouterApiKey || '')}" placeholder="Optional sk-or-..." autocomplete="off" />
+            <div style="font-size:11px;color:var(--ink-3)">Keys stay strictly in this phone's browser storage.</div>
           </div>
           <div class="field" style="margin:10px 0 0">
             <label>Personal Color Season</label>
@@ -2079,13 +2115,17 @@
       onMount(root, close) {
         root.querySelector('#st-save-ai').addEventListener('click', () => {
           state.aiSettings = {
+            provider: root.querySelector('#st-provider').value,
+            useClipZeroShot: root.querySelector('#st-clip').checked,
             useNeuralVision: root.querySelector('#st-neural').checked,
-            geminiApiKey: root.querySelector('#st-gemini').value.trim()
+            geminiApiKey: root.querySelector('#st-gemini').value.trim(),
+            openaiApiKey: root.querySelector('#st-openai').value.trim(),
+            openrouterApiKey: root.querySelector('#st-openrouter').value.trim()
           };
           state.colorSeason = root.querySelector('#st-cseason').value;
-          ui.aiResult = null; ui.multiLooks = null;
+          ui.aiResult = null; ui.multiLooks = null; ui.dailyLook = null;
           persist(); close(); render();
-          toast(state.aiSettings.geminiApiKey ? 'Gemini Vision AI enabled locally!' : 'Saved on-device AI settings');
+          toast('Saved AI engine & color season settings!');
         });
         root.querySelector('#st-demo-toggle').addEventListener('click', () => {
           if (hasDemo) {
@@ -2459,17 +2499,35 @@
     if (aiForm) aiForm.addEventListener('submit', (e) => {
       e.preventDefault();
       ui.aiPrompt = root.querySelector('#ai-prompt-input').value.trim();
-      ui.aiResult = AI.generateOutfit({ wardrobe: state.wardrobe, occasion: ui.outfitsOccasion, weather: ui.aiWeather, locked: ui.aiLocked, quiz: state.profile.styleQuiz, prompt: ui.aiPrompt });
+      const pool = window.ATRICENT_V2 ? window.ATRICENT_V2.activeWardrobe(state) : state.wardrobe;
+      ui.aiResult = AI.generateOutfit({ wardrobe: pool, occasion: ui.outfitsOccasion, weather: ui.aiWeather, isRain: Boolean(state.weather?.isRain), locked: ui.aiLocked, quiz: state.profile.styleQuiz, prompt: ui.aiPrompt, colorSeason: state.colorSeason, brain: window.ATRICENT_BRAIN?.ensureBrain(state) });
       render();
-      toast('Generated a fresh look!');
+      toast('Ranked a fresh look!');
     });
     const shufBtn = root.querySelector('#ai-shuffle-btn');
     if (shufBtn) shufBtn.addEventListener('click', () => {
-      ui.aiResult = AI.generateOutfit({ wardrobe: state.wardrobe, occasion: ui.outfitsOccasion, weather: ui.aiWeather, locked: ui.aiLocked, quiz: state.profile.styleQuiz, prompt: ui.aiPrompt });
+      const pool = window.ATRICENT_V2 ? window.ATRICENT_V2.activeWardrobe(state) : state.wardrobe;
+      ui.aiResult = AI.generateOutfit({ wardrobe: pool, occasion: ui.outfitsOccasion, weather: ui.aiWeather, isRain: Boolean(state.weather?.isRain), locked: ui.aiLocked, quiz: state.profile.styleQuiz, prompt: ui.aiPrompt, colorSeason: state.colorSeason, brain: window.ATRICENT_BRAIN?.ensureBrain(state) });
       render();
     });
+    const likeAiBtn = root.querySelector('#ai-like-btn');
+    if (likeAiBtn && ui.aiResult) likeAiBtn.addEventListener('click', () => {
+      if (window.ATRICENT_BRAIN) window.ATRICENT_BRAIN.recordOutfitFeedback(state, ui.aiResult.items, 'like', ui.aiResult.occasion);
+      persist(); render(); toast('Loved! AI Brain boosted this style.');
+    });
+    const skipAiBtn = root.querySelector('#ai-skip-btn');
+    if (skipAiBtn && ui.aiResult) skipAiBtn.addEventListener('click', () => {
+      const prevIds = new Set(ui.aiResult.itemIds.slice(0, 2));
+      if (window.ATRICENT_BRAIN) window.ATRICENT_BRAIN.recordOutfitFeedback(state, ui.aiResult.items, 'dislike', ui.aiResult.occasion);
+      const pool = window.ATRICENT_V2 ? window.ATRICENT_V2.activeWardrobe(state) : state.wardrobe;
+      ui.aiResult = AI.generateOutfit({ wardrobe: pool, occasion: ui.outfitsOccasion, weather: ui.aiWeather, isRain: Boolean(state.weather?.isRain), locked: ui.aiLocked, quiz: state.profile.styleQuiz, prompt: ui.aiPrompt, colorSeason: state.colorSeason, brain: window.ATRICENT_BRAIN?.ensureBrain(state), excludeIds: prevIds });
+      persist(); render(); toast('Skipped & learned — refreshed look!');
+    });
     const saveAiBtn = root.querySelector('#ai-save-outfit-btn');
-    if (saveAiBtn) saveAiBtn.addEventListener('click', () => saveAIOutfitToCollection(ui.aiResult));
+    if (saveAiBtn) saveAiBtn.addEventListener('click', () => {
+      if (window.ATRICENT_BRAIN && ui.aiResult) window.ATRICENT_BRAIN.recordOutfitFeedback(state, ui.aiResult.items, 'save', ui.aiResult.occasion);
+      saveAIOutfitToCollection(ui.aiResult);
+    });
     const toCanvasBtn = root.querySelector('#ai-to-canvas-btn');
     if (toCanvasBtn) toCanvasBtn.addEventListener('click', () => {
       ui.canvasItems = [];
@@ -2487,8 +2545,9 @@
         const w = state.wardrobe.find(x => x.id === it.id);
         if (w) w.wears = (w.wears || 0) + 1;
       });
+      if (window.ATRICENT_BRAIN) window.ATRICENT_BRAIN.recordOutfitFeedback(state, ui.aiResult.items, 'wear', ui.aiResult.occasion);
       persist();
-      toast('Logged wear count for every piece in this outfit!');
+      toast('Logged wear count & trained AI Brain!');
     });
     root.querySelectorAll('[data-lock-cat]').forEach(b => b.addEventListener('click', () => {
       const cat = b.dataset.lockCat, id = b.dataset.lockId;
