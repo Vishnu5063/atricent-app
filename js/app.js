@@ -527,21 +527,48 @@
   }
 
   // ---- 3. WARDROBE ----
+  function renderWardrobeCardHtml(item) {
+    const cpw = item.price / Math.max(1, item.wears || 0);
+    return `
+      <article class="item-card" data-open-item="${esc(item.id)}">
+        <div class="item-thumb">
+          <img src="${esc(imgSrc(item.image))}" alt="${esc(item.name)}" />
+          ${!item.isDemo ? `<div class="thumb-top-left"><span class="match-pill" style="background:rgba(27,121,129,0.92)">Mine</span></div>` : ''}
+          <button type="button" class="thumb-top-right ${item.favorite ? 'is-liked' : ''}" data-toggle-fav="${esc(item.id)}" aria-label="Favorite item">
+            ${ICONS('heart')}
+          </button>
+          <span class="thumb-price-pill">${fmtPrice(item.price)}</span>
+        </div>
+        <div class="item-info">
+          <div class="item-brand">${esc(item.brand)} · ${esc(item.subCategory || item.category)}</div>
+          <div class="item-name">${esc(item.name)}</div>
+          <div class="item-meta-row">
+            <span><span class="color-dot" style="background:${esc(item.colorHex)}"></span>${esc(item.colorName)}</span>
+            <span class="tabular">${item.wears || 0}w · ${fmtPrice(cpw)}/w</span>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
   function renderWardrobeView() {
-    const totalVal = state.wardrobe.reduce((s, i) => s + (Number(i.price) || 0), 0);
-    const totalWears = state.wardrobe.reduce((s, i) => s + (Number(i.wears) || 0), 0);
+    const V2 = window.ATRICENT_V2;
+    const baseList = V2 ? V2.activeWardrobe(state) : state.wardrobe;
+    const hasDemo = state.wardrobe.some(i => i.isDemo);
+    const totalVal = baseList.reduce((s, i) => s + (Number(i.price) || 0), 0);
+    const totalWears = baseList.reduce((s, i) => s + (Number(i.wears) || 0), 0);
     const avgCpw = totalWears ? totalVal / totalWears : 0;
 
     const catCounts = {};
-    state.wardrobe.forEach(i => { catCounts[i.category] = (catCounts[i.category] || 0) + 1; });
+    baseList.forEach(i => { catCounts[i.category] = (catCounts[i.category] || 0) + 1; });
     const palette = { Tops: '#63C4CA', Bottoms: '#2C3D55', Outerwear: '#BEA688', Dresses: '#C99B8A', Shoes: '#1B1E21', Accessories: '#9E6642' };
     const topCat = Object.entries(catCounts).sort((a, b) => b[1] - a[1])[0] || ['None', 0];
 
     const q = ui.search.trim().toLowerCase();
-    let items = state.wardrobe.filter(i => {
+    let items = baseList.filter(i => {
       if (ui.wardrobeCategory !== 'All' && i.category !== ui.wardrobeCategory) return false;
       if (ui.wardrobeSeason !== 'All' && !(i.season || []).includes('All') && !(i.season || []).includes(ui.wardrobeSeason)) return false;
-      if (q && !`${i.name} ${i.brand} ${i.category} ${i.colorName} ${i.notes || ''}`.toLowerCase().includes(q)) return false;
+      if (q && !`${i.name} ${i.brand} ${i.category} ${i.subCategory || ''} ${i.colorName} ${i.pattern || ''} ${i.notes || ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
@@ -550,44 +577,51 @@
     else if (ui.wardrobeSort === 'wears') items.sort((a, b) => (b.wears || 0) - (a.wears || 0));
     else if (ui.wardrobeSort === 'cpw') items.sort((a, b) => (a.price / Math.max(1, a.wears)) - (b.price / Math.max(1, b.wears)));
 
+    const groupMode = ui.wardrobeGroup || 'none';
+    const shelves = groupMode !== 'none' ? AI.groupWardrobe(items, groupMode) : null;
+
     return `
       <section class="view-header">
         <div>
           <h1 class="view-title">Digital Wardrobe</h1>
-          <p class="view-subtitle">AI-categorized pieces with estimated value, wear counts, and cost-per-wear tracking.</p>
+          <p class="view-subtitle">On-device Neural AI identifies clothes, colors, undertones &amp; patterns. Rearrange shelves anytime.</p>
         </div>
-        <button type="button" class="btn btn-primary" id="wardrobe-upload-btn">
-          ${ICONS('upload')} Add Clothes to Wardrobe →
-        </button>
+        <div class="header-actions">
+          <button type="button" class="btn btn-soft btn-sm" id="w-insights-btn">${ICONS('sparkle')} Insights &amp; Gaps</button>
+          <button type="button" class="btn btn-primary btn-sm" id="wardrobe-upload-btn">${ICONS('upload')} AI Smart Upload</button>
+        </div>
       </section>
 
       <div class="kpi-strip">
         <div class="kpi-card">
-          <div class="kpi-label">Estimated Wardrobe Value</div>
+          <div class="kpi-label">Estimated Value</div>
           <div class="kpi-val">${fmtPrice(totalVal)}</div>
-          <div class="kpi-sub">Across ${state.wardrobe.length} digital pieces</div>
+          <div class="kpi-sub">${baseList.length} pieces shown</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Avg. Cost Per Wear</div>
           <div class="kpi-val">${fmtPrice(avgCpw)}</div>
-          <div class="kpi-sub">${totalWears} total logged wears</div>
+          <div class="kpi-sub">${totalWears} logged wears</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Color Season</div>
+          <div class="kpi-val" style="font-size:17px">${esc((state.colorSeason || 'Neutral Autumn').split(' ')[1] || 'Autumn')}</div>
+          <div class="kpi-sub">${esc(state.colorSeason || 'Neutral Autumn')}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Largest Category</div>
           <div class="kpi-val">${esc(topCat[0])}</div>
-          <div class="kpi-sub">${topCat[1]} items saved</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Saved Outfits</div>
-          <div class="kpi-val">${state.outfits.length}</div>
-          <div class="kpi-sub">${state.lists.length} inspiration lists</div>
+          <div class="kpi-sub">${topCat[1]} saved items</div>
         </div>
       </div>
 
       <div class="cat-bar-wrap">
         <div class="cat-bar-top">
           <span>Category Balance</span>
-          <span>${state.wardrobe.filter(w => w.favorite).length} favorites</span>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button type="button" class="chip ${state.myClothesOnly ? 'chip-teal is-active' : ''}" id="w-my-only-btn" style="height:26px;font-size:11px">My Clothes Only</button>
+            ${hasDemo ? `<button type="button" class="meta-link" id="w-clear-demo-btn" style="font-size:11px;color:var(--danger)">Clear Demo Items</button>` : `<button type="button" class="meta-link" id="w-restore-demo-btn" style="font-size:11px">Restore Demo</button>`}
+          </div>
         </div>
         <div class="cat-bar">
           ${Object.entries(catCounts).map(([cat, cnt]) => `
@@ -606,6 +640,15 @@
           ${D.CATEGORIES.map(c => `<button type="button" class="chip ${ui.wardrobeCategory === c ? 'is-active' : ''}" data-w-cat="${esc(c)}">${esc(c)}</button>`).join('')}
         </div>
         <div class="header-actions">
+          <select class="filter-select" id="w-group-sel" aria-label="Rearrange closet">
+            <option value="none" ${groupMode === 'none' ? 'selected' : ''}>View: Flat Grid</option>
+            <option value="color" ${groupMode === 'color' ? 'selected' : ''}>Rearrange: Color</option>
+            <option value="category" ${groupMode === 'category' ? 'selected' : ''}>Rearrange: Category</option>
+            <option value="occasion" ${groupMode === 'occasion' ? 'selected' : ''}>Rearrange: Occasion</option>
+            <option value="season" ${groupMode === 'season' ? 'selected' : ''}>Rearrange: Season</option>
+            <option value="formality" ${groupMode === 'formality' ? 'selected' : ''}>Rearrange: Formality</option>
+            <option value="pattern" ${groupMode === 'pattern' ? 'selected' : ''}>Rearrange: Pattern</option>
+          </select>
           <select class="filter-select" id="w-season-sel" aria-label="Filter by season">
             ${D.SEASONS.map(s => `<option value="${esc(s)}" ${ui.wardrobeSeason === s ? 'selected' : ''}>${s === 'All' ? 'All Seasons' : esc(s)}</option>`).join('')}
           </select>
@@ -619,36 +662,18 @@
         </div>
       </div>
 
-      ${items.length ? `
-        <div class="item-grid">
-          ${items.map(item => {
-            const cpw = item.price / Math.max(1, item.wears || 0);
-            return `
-              <article class="item-card" data-open-item="${esc(item.id)}">
-                <div class="item-thumb">
-                  <img src="${esc(imgSrc(item.image))}" alt="${esc(item.name)}" loading="lazy" />
-                  <button type="button" class="thumb-top-right ${item.favorite ? 'is-liked' : ''}" data-toggle-fav="${esc(item.id)}" aria-label="Favorite item">
-                    ${ICONS('heart')}
-                  </button>
-                  <span class="thumb-price-pill">${fmtPrice(item.price)}</span>
-                </div>
-                <div class="item-info">
-                  <div class="item-brand">${esc(item.brand)} · ${esc(item.category)}</div>
-                  <div class="item-name">${esc(item.name)}</div>
-                  <div class="item-meta-row">
-                    <span><span class="color-dot" style="background:${esc(item.colorHex)}"></span>${esc(item.colorName)}</span>
-                    <span class="tabular">${item.wears || 0}w · ${fmtPrice(cpw)}/w</span>
-                  </div>
-                </div>
-              </article>
-            `;
-          }).join('')}
-        </div>
-      ` : `
+      ${items.length ? (
+        shelves ? shelves.map(([label, grp]) => `
+          <section class="shelf-group">
+            <div class="shelf-head"><h3>${esc(label)}</h3><span class="tag-pill">${grp.length} items</span></div>
+            <div class="item-grid">${grp.map(renderWardrobeCardHtml).join('')}</div>
+          </section>
+        `).join('') : `<div class="item-grid">${items.map(renderWardrobeCardHtml).join('')}</div>`
+      ) : `
         <div class="empty-state">
           <h4>No wardrobe pieces found</h4>
-          <p>Upload photos of your clothes or adjust your filters.</p>
-          <button type="button" class="btn btn-primary btn-sm" id="empty-upload-btn">Upload Clothes</button>
+          <p>Upload photos of your clothes (select up to 15 at once!) to build your real digital closet.</p>
+          <button type="button" class="btn btn-primary btn-sm" id="empty-upload-btn">AI Smart Upload</button>
         </div>
       `}
     `;
@@ -657,33 +682,46 @@
   // ---- 4. OUTFITS & AI STYLIST ----
   function ensureAIResult() {
     if (!ui.aiResult) {
+      const pool = window.ATRICENT_V2 ? window.ATRICENT_V2.activeWardrobe(state) : state.wardrobe;
       ui.aiResult = AI.generateOutfit({
-        wardrobe: state.wardrobe,
+        wardrobe: pool,
         occasion: ui.outfitsOccasion,
         weather: ui.aiWeather,
         locked: ui.aiLocked,
         quiz: state.profile.styleQuiz,
-        prompt: ui.aiPrompt
+        prompt: ui.aiPrompt,
+        colorSeason: state.colorSeason
       });
     }
   }
 
   function renderOutfitsView() {
+    const wx = state.weather || { city: 'Hyderabad', tempC: 27, label: 'Clear' };
     return `
       <section class="view-header">
         <div>
           <h1 class="view-title">Outfits &amp; AI Stylist</h1>
-          <p class="view-subtitle">Generate tailored looks, build flat-lays yourself, or run an instant Fit Check.</p>
+          <p class="view-subtitle">Generate 5 styles, chat with your stylist, plan your week, or pack a trip capsule.</p>
         </div>
-        <div class="seg-tabs" role="tablist">
-          <button type="button" class="seg-tab ${ui.outfitsMode === 'ai' ? 'is-active' : ''}" data-outfits-mode="ai" id="tab-ai-stylist">AI-Stylist</button>
-          <button type="button" class="seg-tab ${ui.outfitsMode === 'canvas' ? 'is-active' : ''}" data-outfits-mode="canvas" id="tab-canvas-builder">Create Yourself!</button>
-          <button type="button" class="seg-tab ${ui.outfitsMode === 'fitcheck' ? 'is-active' : ''}" data-outfits-mode="fitcheck" id="tab-fit-check">Fit Check</button>
-          <button type="button" class="seg-tab ${ui.outfitsMode === 'saved' ? 'is-active' : ''}" data-outfits-mode="saved" id="tab-saved-outfits">Saved (${state.outfits.length})</button>
-        </div>
+        <button type="button" class="weather-chip" id="open-weather-btn" title="Update local weather">
+          ☀ ${esc(wx.city)} · ${wx.tempC}°C
+        </button>
       </section>
 
+      <div class="seg-tabs" role="tablist" style="margin-bottom:16px;width:100%;overflow-x:auto">
+        <button type="button" class="seg-tab ${ui.outfitsMode === 'ai' ? 'is-active' : ''}" data-outfits-mode="ai" id="tab-ai-stylist">AI-Stylist</button>
+        <button type="button" class="seg-tab ${ui.outfitsMode === 'planner' ? 'is-active' : ''}" data-outfits-mode="planner" id="tab-5-planner">5 Styles &amp; Chat</button>
+        <button type="button" class="seg-tab ${ui.outfitsMode === 'calendar' ? 'is-active' : ''}" data-outfits-mode="calendar" id="tab-calendar">Calendar</button>
+        <button type="button" class="seg-tab ${ui.outfitsMode === 'pack' ? 'is-active' : ''}" data-outfits-mode="pack" id="tab-pack">Pack Bag</button>
+        <button type="button" class="seg-tab ${ui.outfitsMode === 'canvas' ? 'is-active' : ''}" data-outfits-mode="canvas" id="tab-canvas-builder">Canvas</button>
+        <button type="button" class="seg-tab ${ui.outfitsMode === 'fitcheck' ? 'is-active' : ''}" data-outfits-mode="fitcheck" id="tab-fit-check">Fit Check</button>
+        <button type="button" class="seg-tab ${ui.outfitsMode === 'saved' ? 'is-active' : ''}" data-outfits-mode="saved" id="tab-saved-outfits">Saved (${state.outfits.length})</button>
+      </div>
+
       ${ui.outfitsMode === 'ai' ? renderAIStylistTab() : ''}
+      ${ui.outfitsMode === 'planner' && window.ATRICENT_V2 ? window.ATRICENT_V2.renderPlannerView(v2Ctx()) : ''}
+      ${ui.outfitsMode === 'calendar' && window.ATRICENT_V2 ? window.ATRICENT_V2.renderCalendarView(v2Ctx()) : ''}
+      ${ui.outfitsMode === 'pack' && window.ATRICENT_V2 ? window.ATRICENT_V2.renderPackView(v2Ctx()) : ''}
       ${ui.outfitsMode === 'canvas' ? renderCanvasBuilderTab() : ''}
       ${ui.outfitsMode === 'fitcheck' ? renderFitCheckTab() : ''}
       ${ui.outfitsMode === 'saved' ? renderSavedOutfitsTab() : ''}
@@ -1989,23 +2027,79 @@
     });
   }
 
+  function v2Ctx() {
+    return { state, ui, mediaMap, openModal, toast, esc, imgSrc, fmtPrice, persist, render, navigate, saveAIOutfitToCollection, launchTryOnWithIds };
+  }
+
+  function openSmartUpload() {
+    if (window.ATRICENT_V2) window.ATRICENT_V2.openBulkUploadModal(v2Ctx());
+    else openUploadWardrobeModal();
+  }
+
   function openSettingsModal() {
+    const seasons = Object.keys(AI.COLOR_SEASONS || { 'Neutral Autumn': {} });
+    const hasDemo = state.wardrobe.some(i => i.isDemo);
     openModal({
-      title: 'Settings & Local Data',
+      title: 'Settings, AI Engine & Local Data',
       bodyHtml: `
-        <p style="margin-top:0;font-size:13px;color:var(--ink-2)">All data, uploaded photos, outfits, and inspiration lists stay 100% private in your browser (localStorage + IndexedDB).</p>
-        <div style="display:flex;flex-direction:column;gap:10px">
-          <button type="button" class="btn btn-outline btn-full" id="st-currency">Switch Currency (Current: ${state.currency === 'INR' ? 'INR ₹' : 'USD $'})</button>
-          <button type="button" class="btn btn-outline btn-full" id="st-quiz">Retake Style Quiz</button>
-          <button type="button" class="btn btn-soft btn-full" id="st-export">${ICONS('download')} Export Backup JSON</button>
-          <label class="btn btn-outline btn-full" style="cursor:pointer">
+        <p style="margin-top:0;font-size:12.5px;color:var(--ink-2)">Everything stays 100% private in your phone's browser storage (localStorage + IndexedDB).</p>
+
+        <div class="insight-box" style="margin-bottom:12px">
+          <h4>AI Clothing Identifier</h4>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;margin-bottom:8px;cursor:pointer">
+            <input type="checkbox" id="st-neural" ${state.aiSettings?.useNeuralVision !== false ? 'checked' : ''} />
+            Enable on-device Neural AI (TensorFlow.js MobileNet v2 · Free)
+          </label>
+          <div class="field" style="margin:0">
+            <label>Optional: Your Personal Gemini API Key (for ultra-accurate ethnic/fabric ID &amp; Chat)</label>
+            <input type="password" id="st-gemini" value="${esc(state.aiSettings?.geminiApiKey || '')}" placeholder="Leave blank to stay 100% free on-device" autocomplete="off" />
+            <div style="font-size:11px;color:var(--ink-3)">Stored only in this browser — never sent anywhere except Google Gemini directly.</div>
+          </div>
+          <div class="field" style="margin:10px 0 0">
+            <label>Personal Color Season</label>
+            <select id="st-cseason">
+              ${seasons.map(sn => `<option ${state.colorSeason === sn ? 'selected' : ''}>${esc(sn)}</option>`).join('')}
+            </select>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm btn-full" id="st-save-ai" style="margin-top:10px">Save AI Settings</button>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button type="button" class="btn btn-outline btn-full btn-sm" id="st-currency">Switch Currency (Current: ${state.currency === 'INR' ? 'INR ₹' : 'USD $'})</button>
+          <button type="button" class="btn btn-outline btn-full btn-sm" id="st-quiz">Retake Style Quiz</button>
+          <button type="button" class="btn btn-outline btn-full btn-sm" id="st-demo-toggle">${hasDemo ? 'Clear Demo Clothes (Keep Only Mine)' : 'Restore Demo Clothes'}</button>
+          <button type="button" class="btn btn-soft btn-full btn-sm" id="st-export">${ICONS('download')} Export Backup JSON</button>
+          <label class="btn btn-outline btn-full btn-sm" style="cursor:pointer">
             <input type="file" accept=".json,application/json" id="st-import" hidden />
             Import Backup JSON
           </label>
-          <button type="button" class="btn btn-danger btn-full" id="st-reset">Reset to Demo Data</button>
+          <button type="button" class="btn btn-danger btn-full btn-sm" id="st-reset">Reset All to Fresh Demo</button>
         </div>
       `,
       onMount(root, close) {
+        root.querySelector('#st-save-ai').addEventListener('click', () => {
+          state.aiSettings = {
+            useNeuralVision: root.querySelector('#st-neural').checked,
+            geminiApiKey: root.querySelector('#st-gemini').value.trim()
+          };
+          state.colorSeason = root.querySelector('#st-cseason').value;
+          ui.aiResult = null; ui.multiLooks = null;
+          persist(); close(); render();
+          toast(state.aiSettings.geminiApiKey ? 'Gemini Vision AI enabled locally!' : 'Saved on-device AI settings');
+        });
+        root.querySelector('#st-demo-toggle').addEventListener('click', () => {
+          if (hasDemo) {
+            state.wardrobe = state.wardrobe.filter(i => !i.isDemo);
+            state.myClothesOnly = false;
+            toast('Cleared demo items — showing your closet!');
+          } else {
+            const demoIds = new Set(state.wardrobe.map(i => i.id));
+            D.SEED_WARDROBE.forEach(d => { if (!demoIds.has(d.id)) state.wardrobe.push({ ...JSON.parse(JSON.stringify(d)), isDemo: true }); });
+            toast('Restored 14 demo wardrobe items');
+          }
+          ui.aiResult = null; ui.multiLooks = null;
+          persist(); close(); render();
+        });
         root.querySelector('#st-currency').addEventListener('click', () => {
           state.currency = state.currency === 'USD' ? 'INR' : 'USD';
           persist(); close(); render(); toast(`Switched to ${state.currency}`);
@@ -2033,7 +2127,7 @@
         root.querySelector('#st-reset').addEventListener('click', async () => {
           state = await S.resetAll();
           mediaMap = {};
-          ui.aiResult = null;
+          ui.aiResult = null; ui.multiLooks = null;
           ui.canvasItems = [];
           ui.tryonLayers = [];
           close(); render(); toast('Reset to fresh demo wardrobe');
@@ -2304,8 +2398,33 @@
       e.stopPropagation(); addToBag(b.dataset.addBag, 'M');
     }));
 
-    // Wardrobe
-    root.querySelectorAll('#wardrobe-upload-btn, #empty-upload-btn').forEach(b => b.addEventListener('click', openUploadWardrobeModal));
+    // Wardrobe v2
+    root.querySelectorAll('#wardrobe-upload-btn, #empty-upload-btn').forEach(b => b.addEventListener('click', openSmartUpload));
+    const wIns = root.querySelector('#w-insights-btn');
+    if (wIns && window.ATRICENT_V2) wIns.addEventListener('click', () => window.ATRICENT_V2.openInsightsModal(v2Ctx()));
+    const wMyOnly = root.querySelector('#w-my-only-btn');
+    if (wMyOnly) wMyOnly.addEventListener('click', () => {
+      state.myClothesOnly = !state.myClothesOnly;
+      ui.aiResult = null; ui.multiLooks = null;
+      persist(); render();
+      toast(state.myClothesOnly ? 'Showing your uploaded clothes only (falls back to demo until you upload)' : 'Showing full wardrobe');
+    });
+    const wClrDemo = root.querySelector('#w-clear-demo-btn');
+    if (wClrDemo) wClrDemo.addEventListener('click', () => {
+      state.wardrobe = state.wardrobe.filter(i => !i.isDemo);
+      state.myClothesOnly = false;
+      ui.aiResult = null; ui.multiLooks = null;
+      persist(); render(); toast('Demo items cleared — upload your real clothes anytime!');
+    });
+    const wResDemo = root.querySelector('#w-restore-demo-btn');
+    if (wResDemo) wResDemo.addEventListener('click', () => {
+      const ids = new Set(state.wardrobe.map(i => i.id));
+      D.SEED_WARDROBE.forEach(d => { if (!ids.has(d.id)) state.wardrobe.push({ ...JSON.parse(JSON.stringify(d)), isDemo: true }); });
+      ui.aiResult = null; ui.multiLooks = null;
+      persist(); render(); toast('Restored 14 demo wardrobe items');
+    });
+    const wgSel = root.querySelector('#w-group-sel');
+    if (wgSel) wgSel.addEventListener('change', () => { ui.wardrobeGroup = wgSel.value; render(); });
     root.querySelectorAll('[data-w-cat]').forEach(b => b.addEventListener('click', () => { ui.wardrobeCategory = b.dataset.wCat; render(); }));
     const wsSel = root.querySelector('#w-season-sel');
     if (wsSel) wsSel.addEventListener('change', () => { ui.wardrobeSeason = wsSel.value; render(); });
@@ -2321,7 +2440,10 @@
       openWardrobeDetailModal(el.dataset.openItem);
     }));
 
-    // Outfits & AI
+    // Outfits & AI v2
+    const wxBtn = root.querySelector('#open-weather-btn');
+    if (wxBtn && window.ATRICENT_V2) wxBtn.addEventListener('click', () => window.ATRICENT_V2.openWeatherModal(v2Ctx()));
+    if (window.ATRICENT_V2) window.ATRICENT_V2.bindV2Events(root, v2Ctx());
     root.querySelectorAll('[data-outfits-mode]').forEach(b => b.addEventListener('click', () => { ui.outfitsMode = b.dataset.outfitsMode; render(); }));
     root.querySelectorAll('[data-ai-occ]').forEach(b => b.addEventListener('click', () => {
       ui.outfitsOccasion = b.dataset.aiOcc;
@@ -2615,8 +2737,8 @@
       toast(`Prices set to ${state.currency === 'INR' ? 'INR (₹)' : 'USD ($)'}`);
     });
 
-    document.getElementById('side-upload-btn').addEventListener('click', openUploadWardrobeModal);
-    document.getElementById('top-upload-btn').addEventListener('click', openUploadWardrobeModal);
+    document.getElementById('side-upload-btn').addEventListener('click', openSmartUpload);
+    document.getElementById('top-upload-btn').addEventListener('click', openSmartUpload);
     document.getElementById('open-bag-btn').addEventListener('click', openBagDrawer);
     document.getElementById('open-quiz-btn').addEventListener('click', openStyleQuizModal);
     document.getElementById('open-quiz-top').addEventListener('click', openStyleQuizModal);

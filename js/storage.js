@@ -1,15 +1,13 @@
 // Local-only persistence: localStorage for structured state + IndexedDB for uploaded photos & snapshots
 (function (global) {
-  const STATE_KEY = 'atricent_state_v1';
+  const STATE_KEY = 'atricent_state_v2';
+  const LEGACY_KEY = 'atricent_state_v1';
   const DB_NAME = 'atricent_media_db';
   const STORE_NAME = 'media';
 
   function openMediaDB() {
-    return new Promise((resolve, reject) => {
-      if (!('indexedDB' in window)) {
-        resolve(null);
-        return;
-      }
+    return new Promise((resolve) => {
+      if (!('indexedDB' in window)) { resolve(null); return; }
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
         const db = req.result;
@@ -37,23 +35,6 @@
     });
   }
 
-  async function loadMedia(ref) {
-    if (!ref || !ref.startsWith('idb:')) return ref;
-    const key = ref.slice(4);
-    const db = await openMediaDB();
-    if (!db) return '';
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const req = tx.objectStore(STORE_NAME).get(key);
-        req.onsuccess = () => resolve(req.result || '');
-        req.onerror = () => resolve('');
-      } catch {
-        resolve('');
-      }
-    });
-  }
-
   async function loadAllMediaMap() {
     const db = await openMediaDB();
     const map = {};
@@ -61,8 +42,7 @@
     return new Promise((resolve) => {
       try {
         const tx = db.transaction(STORE_NAME, 'readonly');
-        const store = tx.objectStore(STORE_NAME);
-        const req = store.openCursor();
+        const req = tx.objectStore(STORE_NAME).openCursor();
         req.onsuccess = (ev) => {
           const cursor = ev.target.result;
           if (cursor) {
@@ -101,9 +81,9 @@
   function createDefaultState() {
     const D = global.ATRICENT_DATA;
     return {
-      currency: 'USD',
+      currency: 'INR',
       profile: clone(D.DEFAULT_PROFILE),
-      wardrobe: clone(D.SEED_WARDROBE),
+      wardrobe: clone(D.SEED_WARDROBE).map(i => ({ ...i, isDemo: true, pattern: i.pattern || 'Solid', undertone: i.undertone || 'Neutral', subCategory: i.subCategory || i.category })),
       outfits: clone(D.SEED_OUTFITS),
       creators: clone(D.SEED_CREATORS),
       posts: clone(D.SEED_POSTS),
@@ -112,20 +92,47 @@
       bag: [],
       orders: [],
       tryonUserPhoto: '',
-      promoApplied: ''
+      promoApplied: '',
+      // v2.0 upgrades
+      myClothesOnly: false,
+      colorSeason: 'Neutral Autumn', // Spring | Summer | Autumn | Winter | Neutral Autumn
+      calendar: {}, // { '2026-12-28': { outfitId, title, occasion, itemIds, image, worn } }
+      packingTrips: [], // [{ id, dest, days, weather, items: [{id, name, category, image, packed}], outfitCount }]
+      chatHistory: [
+        { role: 'ai', text: 'Hi! Tell me where you are going or tap a quick prompt below — I will style looks directly from your closet. You can also ask me to swap shoes, make it warmer, or use your own clothes only!' }
+      ],
+      weather: { city: 'Hyderabad', tempC: 27, label: 'Warm & Clear', mode: 'warm', updatedAt: '' },
+      aiSettings: {
+        useNeuralVision: true,
+        geminiApiKey: '' // Stored strictly in local browser storage; never committed or transmitted except directly to Google Gemini
+      }
     };
   }
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STATE_KEY);
+      const raw = localStorage.getItem(STATE_KEY) || localStorage.getItem(LEGACY_KEY);
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
       const def = createDefaultState();
+      const demoIds = new Set(global.ATRICENT_DATA.SEED_WARDROBE.map(s => s.id));
+      const migratedWardrobe = (Array.isArray(parsed.wardrobe) ? parsed.wardrobe : def.wardrobe).map(i => ({
+        ...i,
+        isDemo: typeof i.isDemo === 'boolean' ? i.isDemo : demoIds.has(i.id),
+        pattern: i.pattern || 'Solid',
+        undertone: i.undertone || 'Neutral',
+        subCategory: i.subCategory || i.category
+      }));
       return {
         ...def,
         ...parsed,
-        profile: { ...def.profile, ...(parsed.profile || {}), styleQuiz: { ...def.profile.styleQuiz, ...((parsed.profile && parsed.profile.styleQuiz) || {}) } }
+        profile: { ...def.profile, ...(parsed.profile || {}), styleQuiz: { ...def.profile.styleQuiz, ...((parsed.profile && parsed.profile.styleQuiz) || {}) } },
+        weather: { ...def.weather, ...(parsed.weather || {}) },
+        aiSettings: { ...def.aiSettings, ...(parsed.aiSettings || {}) },
+        wardrobe: migratedWardrobe,
+        calendar: parsed.calendar || {},
+        packingTrips: Array.isArray(parsed.packingTrips) ? parsed.packingTrips : [],
+        chatHistory: Array.isArray(parsed.chatHistory) && parsed.chatHistory.length ? parsed.chatHistory : def.chatHistory
       };
     } catch {
       return createDefaultState();
@@ -144,6 +151,7 @@
 
   async function resetAll() {
     localStorage.removeItem(STATE_KEY);
+    localStorage.removeItem(LEGACY_KEY);
     await clearMediaDB();
     return createDefaultState();
   }
@@ -154,7 +162,6 @@
     createDefaultState,
     resetAll,
     saveMedia,
-    loadMedia,
     loadAllMediaMap
   };
 })(window);
